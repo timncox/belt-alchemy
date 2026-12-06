@@ -146,7 +146,23 @@ static int emit(umk_msg_t *out, int *n, int cap, uint8_t a, uint8_t b, uint8_t c
 
 void umk_keys_reset(umk_keys_t *k) { memset(k, 0, sizeof *k); }
 
-int umk_keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap)
+static int let_go(umk_keys_t *k, umk_msg_t *out, int *n, int cap)
+{
+    for (int note = 0; note < 128; note++)
+        if (held(k, (uint8_t)note))
+        {
+            if (!emit(out, n, cap, 0x80, (uint8_t)note, 0)) return 0;
+            set_held(k, (uint8_t)note, 0);
+        }
+    if (k->sustain)
+    {
+        if (!emit(out, n, cap, 0xB0, 64, 0)) return 0;
+        k->sustain = 0;
+    }
+    return 1;
+}
+
+static int keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap, int ctl)
 {
     int n = 0;
     for (size_t i = 0; i + 3 < len; i += 4)
@@ -158,7 +174,23 @@ int umk_keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, i
         /* CIN says how many bytes; the status byte says what they are. Both
          * must be a note or a CC (CIN 0 is padding, 4-7 SysEx, F single
          * bytes such as clock). */
+        if (ctl && cin == 0xF && buf[i + 1] == 0xFC)          /* Stop */
+        {
+            if (!let_go(k, out, &n, cap)) break;
+            continue;
+        }
         if (cin != 0x8 && cin != 0x9 && cin != 0xB) continue;
+        if (st == 0xB0 && ctl && (d1 == 120 || d1 == 123))
+        {
+            if (!let_go(k, out, &n, cap)) break;
+            continue;
+        }
+        if (st == 0xB0 && ctl && (d1 == UMK_CC_KEY || d1 == UMK_CC_SCALE))
+        {
+            if (d2 > (d1 == UMK_CC_KEY ? 11 : 7)) continue;
+            if (!emit(out, &n, cap, 0xB0, d1, d2)) break;
+            continue;
+        }
         if (st == 0xB0)
         {
             if (d1 != 64) continue;
@@ -181,6 +213,16 @@ int umk_keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, i
         }
     }
     return n;
+}
+
+int umk_keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap)
+{
+    return keys_rx(k, buf, len, out, cap, 0);
+}
+
+int umk_keys_rx_ctl(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap)
+{
+    return keys_rx(k, buf, len, out, cap, 1);
 }
 
 int umk_keys_release_all(umk_keys_t *k, umk_msg_t *out, int cap)

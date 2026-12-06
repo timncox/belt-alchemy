@@ -49,6 +49,18 @@ int cs_seq_scale(int belt_scale)
     return (belt_scale >= 0 && belt_scale < 9) ? kMap[belt_scale] : SEQ_SCALE_MAJOR;
 }
 
+int cs_protector_key_scale(int pro_key, int pro_scale, int *belt_key, int *belt_scale)
+{
+    /* {Belt scale, semitones to the Belt key} per PROTECTOR scale */
+    static const int8_t kMap[8][2] = {
+        {2, 0}, {4, 0}, {1, 8}, {3, 0}, {1, 0}, {5, 0}, {1, 7}, {1, 1},
+    };
+    if (pro_key < 0 || pro_key > 11 || pro_scale < 0 || pro_scale > 7) return 0;
+    *belt_scale = kMap[pro_scale][0];
+    *belt_key   = (pro_key + kMap[pro_scale][1]) % 12;
+    return 1;
+}
+
 int cs_chord_notes(const seq_prog_t *pr, int ci, int base, uint8_t *out)
 {
     if (ci < 0 || ci >= pr->count || ci >= SEQ_MAX_CHORDS) return 0;

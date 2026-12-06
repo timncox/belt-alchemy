@@ -117,8 +117,8 @@ bool is_keys(int link) { return (g_keys_links >> link) & 1u; }
 
 void keys_rx(int link, const uint8_t* buf, size_t len)
 {
-    umk_msg_t m[16];
-    lpd::KeysPush(m, umk_keys_rx(&g_keys[link], buf, len, m, 16));
+    umk_msg_t m[32];   /* a CC 123 / Stop lets go of every held note */
+    lpd::KeysPush(m, umk_keys_rx_ctl(&g_keys[link], buf, len, m, 32));
 }
 
 /* The keyboard went away: let go of what it held. */

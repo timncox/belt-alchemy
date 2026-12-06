@@ -77,6 +77,16 @@ void umk_keys_reset(umk_keys_t *k);
  * Returns the number of messages written (at most cap). */
 int umk_keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap);
 
+/* The same, plus what a chord SENDER (PROTECTOR, docs/protector-chords.md)
+ * adds on top of its notes, any cable and channel:
+ *   CC 86 key 0-11, CC 87 scale 0-7  -> B0 56 v / B0 57 v, passed on as is
+ *                                        (values out of range dropped)
+ *   CC 120 / CC 123, Stop (0xFC)     -> this device lets go: a note-off for
+ *                                        every note it holds, sustain off
+ * umk_keys_rx itself stays as it was (mark- and smack-alchemy copy it). */
+#define UMK_CC_KEY   86
+#define UMK_CC_SCALE 87
+int umk_keys_rx_ctl(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap);
 /* The device went away: a note-off for every held note, then sustain off if
  * the pedal was down. Clears the state. Returns messages written. */
 int umk_keys_release_all(umk_keys_t *k, umk_msg_t *out, int cap);

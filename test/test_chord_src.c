@@ -273,6 +273,36 @@ static void test_cvdeg(void)
     CHECK(cs_cal_learn(meas, 1, off) == 1u && off[0] == 30, "one-jack learn: J4 +30 mV (%d)", off[0]);
 }
 
+static void test_protector(void)
+{
+    int k = -1, sc = -1;
+    struct { int pk, ps, bk, bs; } t[] = {
+        {9, 0, 9, 2},   /* A minor          -> A Minor      */
+        {2, 1, 2, 4},   /* D dorian         -> D Dorian     */
+        {4, 2, 0, 1},   /* E phrygian       -> C Major      */
+        {9, 3, 9, 3},   /* A harmonic minor -> A HarmMinor  */
+        {7, 4, 7, 1},   /* G major          -> G Major      */
+        {7, 5, 7, 5},   /* G mixolydian     -> G Mixolydian */
+        {5, 6, 0, 1},   /* F lydian         -> C Major      */
+        {11, 7, 0, 1},  /* B locrian        -> C Major      */
+        {1, 2, 9, 1},   /* C# phrygian      -> A Major      */
+    };
+    for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++)
+    {
+        const int ok = cs_protector_key_scale(t[i].pk, t[i].ps, &k, &sc);
+        if (!ok || k != t[i].bk || sc != t[i].bs)
+        {
+            printf("FAIL protector %d/%d -> %d/%d\n", t[i].pk, t[i].ps, k, sc);
+            fails++;
+        }
+    }
+    if (cs_protector_key_scale(12, 0, &k, &sc) || cs_protector_key_scale(0, 8, &k, &sc))
+    {
+        printf("FAIL protector range\n");
+        fails++;
+    }
+}
+
 int main(void)
 {
     srand(7);
@@ -282,6 +312,7 @@ int main(void)
     test_cv();
     test_cal();
     test_cvdeg();
+    test_protector();
     printf("test_chord_src: %s (%d failures)\n", fails ? "FAIL" : "pass", fails);
     return fails ? 1 : 0;
 }

@@ -374,11 +374,51 @@ static void test_packets(void)
     }
 }
 
+/* What a chord sender (PROTECTOR) adds: key / scale passed on, CC 123 and
+ * Stop let go of everything this device holds. */
+static void test_ctl(void)
+{
+    umk_keys_t k; umk_msg_t m[32]; int n;
+    umk_keys_reset(&k);
+    /* ch 16: key A, minor, chord F A C, with clock bytes in between */
+    const uint8_t a[] = {0x0B, 0xBF, 86, 9,  0x0B, 0xBF, 87, 0,  0x0F, 0xF8, 0, 0,
+                         0x09, 0x9F, 53, 100, 0x09, 0x9F, 57, 100, 0x09, 0x9F, 60, 100};
+    n = umk_keys_rx_ctl(&k, a, sizeof a, m, 32);
+    CHECK(n == 5);
+    CHECK(m[0].b[0] == 0xB0 && m[0].b[1] == 86 && m[0].b[2] == 9);
+    CHECK(m[1].b[0] == 0xB0 && m[1].b[1] == 87 && m[1].b[2] == 0);
+    CHECK(m[2].b[0] == 0x90 && m[2].b[1] == 53 && m[4].b[1] == 60);
+    CHECK(umk_keys_held_count(&k) == 3);
+    /* the plain call still ignores them (other firmwares' behaviour) */
+    {
+        umk_keys_t k2; umk_keys_reset(&k2);
+        CHECK(umk_keys_rx(&k2, a, sizeof a, m, 32) == 3);
+    }
+    /* out of range key / scale dropped */
+    const uint8_t bad[] = {0x0B, 0xB0, 86, 12, 0x0B, 0xB0, 87, 8};
+    CHECK(umk_keys_rx_ctl(&k, bad, sizeof bad, m, 32) == 0);
+    /* CC 123: note-offs for F A C */
+    const uint8_t off[] = {0x0B, 0xBF, 123, 0};
+    n = umk_keys_rx_ctl(&k, off, sizeof off, m, 32);
+    CHECK(n == 3 && m[0].b[0] == 0x80 && m[0].b[1] == 53 && m[2].b[1] == 60);
+    CHECK(umk_keys_held_count(&k) == 0);
+    /* a new chord with the pedal down, then Stop: offs and pedal up */
+    const uint8_t b[] = {0x0B, 0xB0, 64, 127, 0x09, 0x9F, 50, 90, 0x09, 0x9F, 53, 90};
+    CHECK(umk_keys_rx_ctl(&k, b, sizeof b, m, 32) == 3);
+    const uint8_t stop[] = {0x0F, 0xFC, 0, 0};
+    n = umk_keys_rx_ctl(&k, stop, sizeof stop, m, 32);
+    CHECK(n == 3 && m[0].b[1] == 50 && m[1].b[1] == 53 && m[2].b[0] == 0xB0 && m[2].b[2] == 0);
+    CHECK(umk_keys_held_count(&k) == 0 && k.sustain == 0);
+    /* Stop with nothing held: nothing */
+    CHECK(umk_keys_rx_ctl(&k, stop, sizeof stop, m, 32) == 0);
+}
+
 int main(void)
 {
     test_descriptors();
     test_roles();
     test_packets();
+    test_ctl();
     printf("test_usb_keys: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

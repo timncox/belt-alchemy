@@ -56,6 +56,13 @@ void cs_release(cs_held_t *h, cs_emit_fn emit, void *ctx);
  * or Blues: Chromatic chords are Major's, Blues' are Minor pentatonic's. */
 int cs_seq_scale(int belt_scale);
 
+/* PROTECTOR's KEY (0-11) and SCALE (its order: minor, dorian, phrygian,
+ * harmonic minor, major, mixolydian, lydian, locrian) as Belt's KEY and
+ * SCALE (belt_core.c order). The three modes Belt has no scale for become
+ * the major key with the same notes: E phrygian = C major, F lydian = C
+ * major, B locrian = C major. Returns 0 (nothing written) when out of range. */
+int cs_protector_key_scale(int pro_key, int pro_scale, int *belt_key, int *belt_scale);
+
 /* The notes of chord ci of the progression, lowest first: the chord root is
  * base + the key + the degree's semitones, the other tones stack every
  * second scale degree above it (triads 3, sevenths 4). base = the MIDI note

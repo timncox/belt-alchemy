@@ -69,6 +69,7 @@
 #include "ff.h"
 #include "versio_alloc.h"
 #include "chord_src.h"
+#include "usb_midi_keys.h"   /* UMK_CC_KEY / UMK_CC_SCALE */
 #include "rear_midi.h"
 
 /* versio_alloc.h first, then the engine inside extern "C" -- see the note in
@@ -1124,11 +1125,36 @@ static void chords_pad(const lp::Event& e, uint32_t now)
  * Like the PLAY pads, a keyboard plays whatever Chords from (Settings,
  * Sources) says: the selector picks the one extra source; the hands on
  * pads or keys always play on top of it. */
+static int g_pro_key = -1, g_pro_scale = -1;   /* last CC 86 / 87 seen */
+
+/* A chord sender's KEY / SCALE (CC 86 / 87, PROTECTOR's numbering:
+ * docs/protector-chords.md) move Belt's KEY and SCALE the way the
+ * Launchpad's KEY pads do: the stored value moves, so it is saved and the
+ * pot re-arms its catch. Only while MIDI notes is not Off, so a keyboard
+ * whose knob happens to send CC 86 can be shut out. A repeat changes
+ * nothing (no flash write). */
+static void keys_key_scale(uint8_t cc, uint8_t v)
+{
+    if ((int)midi_mode_s.Value() == 0) return;
+    if (cc == UMK_CC_KEY) g_pro_key = v; else g_pro_scale = v;
+    const int pk = g_pro_key < 0 ? 0 : g_pro_key;
+    const int ps = g_pro_scale < 0 ? 4 : g_pro_scale;   /* key alone: major */
+    int bk, bs;
+    if (!cs_protector_key_scale(pk, ps, &bk, &bs)) return;
+    if (bk != k_key.last)   lp_set_play(kPotTopLeft, bk, 12);
+    if (bs != k_scale.last) lp_set_play(kPotTopRight, bs, 9);
+}
+
 static void keys_poll(void)
 {
     uint8_t m[3];
     while (g_nq_w - g_nq_r < 32u && keys::PopMsg(m))
     {
+        if (m[0] == 0xB0 && (m[1] == UMK_CC_KEY || m[1] == UMK_CC_SCALE))
+        {
+            keys_key_scale(m[1], m[2]);
+            continue;
+        }
         if (m[0] != 0xB0 && m[1] < 3) continue;
         if (m[0] == 0x90 && settings.IsActive()) continue;
         note_push(m[0], m[1], m[2]);
