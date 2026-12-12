@@ -89,6 +89,18 @@ bool MidiUsbHostTransport::Transmit(uint8_t* buf, size_t n)
 void MidiUsbHostTransport::OnRx(const uint8_t* buf, uint32_t len)
 {
     /* IRQ context, single producer.  On overflow, count and drop. */
+    /* Channel messages beside HostLink (a keyboard hosting the Lab):
+     * note off/on, control change, Stop. Whole packets, for keys:: */
+    for (uint32_t i = 0u; i + 4u <= len; i += 4u)
+    {
+        const uint8_t cin = buf[i] & 0x0Fu;
+        if (!(cin == 0x8u || cin == 0x9u || cin == 0xBu || (cin == 0xFu && buf[i + 1u] == 0xFCu)))
+            continue;
+        const uint16_t next = static_cast<uint16_t>((voice_w_ + 4u) & (kVoiceRing - 1u));
+        if (next == voice_r_) { rx_dropped_++; continue; }
+        for (uint32_t k = 0u; k < 4u; k++) voice_[voice_w_ + k] = buf[i + k];
+        voice_w_ = next;
+    }
     decoder_.FeedUsb(buf, len, [this](uint8_t b) {
         const uint16_t next = static_cast<uint16_t>((rx_w_ + 1u) & (kRxRing - 1u));
         if (next == rx_r_)
@@ -109,6 +121,18 @@ size_t MidiUsbHostTransport::Read(uint8_t* dst, size_t max)
     {
         dst[n++] = rx_[rx_r_];
         rx_r_    = static_cast<uint16_t>((rx_r_ + 1u) & (kRxRing - 1u));
+    }
+    return n;
+}
+
+size_t MidiUsbHostTransport::ReadVoice(uint8_t* dst, size_t max)
+{
+    size_t         n = 0u;
+    const uint16_t w = voice_w_;
+    while (voice_r_ != w && n + 4u <= max)
+    {
+        for (uint32_t k = 0u; k < 4u; k++) dst[n++] = voice_[voice_r_ + k];
+        voice_r_ = static_cast<uint16_t>((voice_r_ + 4u) & (kVoiceRing - 1u));
     }
     return n;
 }

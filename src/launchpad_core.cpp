@@ -221,6 +221,15 @@ bool PopMsg(uint8_t msg[3])
 uint32_t MsgCount() { return lpd::g_keys_msgs; }
 uint32_t DropCount() { return lpd::g_keys_drops; }
 
+umk_keys_t g_dev_keys;   /* the device port's host, playing as a keyboard */
+
+void DevicePackets(const uint8_t* buf, size_t len)
+{
+    umk_msg_t m[32];
+    for (size_t i = 0u; i + 4u <= len; i += 4u)
+        lpd::KeysPush(m, umk_keys_rx_ctl(&g_dev_keys, buf + i, 4u, m, 32));
+}
+
 } // namespace keys
 
 /* ================================================================== remote */
@@ -384,6 +393,7 @@ bool Connected() { return g_remote ? (g_present & ctrl::kKeyboard) != 0 : lpd::U
 bool Held()
 {
     if (!g_remote) return lpd::UsbKeysHeld();
+    if (umk_keys_held_count(&g_dev_keys) > 0) return true;
     return (g_present & ctrl::kKeyboard) && umk_keys_held_count(&ctrl::g_keys) > 0;
 }
 

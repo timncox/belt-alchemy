@@ -79,6 +79,14 @@ class MidiUsbHostTransport : public IHostTransport
     size_t WriteSpace() const override;
     void   Pump() override;
 
+    /**
+     * Channel messages that came in beside HostLink: note on/off, control
+     * change and Stop, as whole USB-MIDI event packets (4 bytes each). A
+     * keyboard that hosts the Lab (PROTECTOR's CLOCK OUT = LAB) sends its
+     * chord this way. Returns bytes copied (a multiple of 4).
+     */
+    size_t ReadVoice(uint8_t* dst, size_t max);
+
     uint32_t RxDropped() const { return rx_dropped_; }
     uint32_t RxMessages() const { return decoder_.Messages(); }
 
@@ -102,6 +110,11 @@ class MidiUsbHostTransport : public IHostTransport
     volatile uint16_t rx_w_       = 0u;
     volatile uint16_t rx_r_       = 0u;
     uint32_t          rx_dropped_ = 0u;
+
+    static constexpr size_t kVoiceRing = 256u;   /* 64 packets */
+    uint8_t           voice_[kVoiceRing];
+    volatile uint16_t voice_w_ = 0u;
+    volatile uint16_t voice_r_ = 0u;
 
     uint8_t  tx_[kTxRing];
     uint16_t tx_w_ = 0u;

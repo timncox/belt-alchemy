@@ -43,6 +43,7 @@
  */
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 
 namespace lp
 {
@@ -224,6 +225,12 @@ bool     Held();                /* a key is down */
 bool     PopMsg(uint8_t msg[3]);
 uint32_t MsgCount();            /* messages queued since boot */
 uint32_t DropCount();           /* messages lost to a full queue */
+
+/* Phone modes: USB-MIDI event packets that the host of the Lab's device
+ * port sent beside HostLink (a keyboard hosting the Lab: PROTECTOR's CLOCK
+ * OUT = LAB). They take a USB keyboard's path (umk_keys_rx_ctl: Keys ch,
+ * CC 86/87, Stop and CC 123 let go). Main loop only. */
+void DevicePackets(const uint8_t* buf, size_t len);
 
 } // namespace keys
 

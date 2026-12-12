@@ -1153,6 +1153,16 @@ static void keys_poll(void)
 {
     uint8_t m[3];
     umk_keys_set_channel((int)keys_ch_s.Value());   /* applied in the USB host's receive */
+#ifndef BELT_BENCH_USB
+    /* Phone modes: a keyboard hosting the Lab (PROTECTOR's CLOCK OUT = LAB)
+     * plays through the same path, no hub needed. */
+    if (g_phone || g_phone_audio)
+    {
+        uint8_t pk[64];
+        size_t  n;
+        while ((n = front_midi.ReadVoice(pk, sizeof pk)) > 0u) keys::DevicePackets(pk, n);
+    }
+#endif
     while (g_nq_w - g_nq_r < 32u && keys::PopMsg(m))
     {
         if (m[0] == 0xB0 && (m[1] == UMK_CC_KEY || m[1] == UMK_CC_SCALE))
