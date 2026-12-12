@@ -86,6 +86,8 @@ class MidiUsbHostTransport : public IHostTransport
      * chord this way. Returns bytes copied (a multiple of 4).
      */
     size_t ReadVoice(uint8_t* dst, size_t max);
+    /** Channel messages seen so far (any channel), for B3's link light. */
+    uint32_t VoiceSeen() const { return voice_seen_; }
 
     uint32_t RxDropped() const { return rx_dropped_; }
     uint32_t RxMessages() const { return decoder_.Messages(); }
@@ -115,6 +117,7 @@ class MidiUsbHostTransport : public IHostTransport
     uint8_t           voice_[kVoiceRing];
     volatile uint16_t voice_w_ = 0u;
     volatile uint16_t voice_r_ = 0u;
+    volatile uint32_t voice_seen_ = 0u;
 
     uint8_t  tx_[kTxRing];
     uint16_t tx_w_ = 0u;

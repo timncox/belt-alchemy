@@ -91,14 +91,23 @@ void MidiUsbHostTransport::OnRx(const uint8_t* buf, uint32_t len)
     /* IRQ context, single producer.  On overflow, count and drop. */
     /* Channel messages beside HostLink (a keyboard hosting the Lab):
      * note off/on, control change, Stop. Whole packets, for keys:: */
+    /* Picked by the status byte, not the code index (a host may set the
+     * CIN or cable bits its own way): note off/on, control change, Stop.
+     * Stored with a standard CIN, cable 0. */
     for (uint32_t i = 0u; i + 4u <= len; i += 4u)
     {
-        const uint8_t cin = buf[i] & 0x0Fu;
-        if (!(cin == 0x8u || cin == 0x9u || cin == 0xBu || (cin == 0xFu && buf[i + 1u] == 0xFCu)))
-            continue;
+        const uint8_t st = buf[i + 1u];
+        uint8_t       cin;
+        if (st >= 0x80u && st < 0xC0u && (st & 0xF0u) != 0xA0u) cin = static_cast<uint8_t>(st >> 4);
+        else if (st == 0xFCu) cin = 0xFu;
+        else continue;
+        voice_seen_++;
         const uint16_t next = static_cast<uint16_t>((voice_w_ + 4u) & (kVoiceRing - 1u));
         if (next == voice_r_) { rx_dropped_++; continue; }
-        for (uint32_t k = 0u; k < 4u; k++) voice_[voice_w_ + k] = buf[i + k];
+        voice_[voice_w_]      = cin;
+        voice_[voice_w_ + 1u] = st;
+        voice_[voice_w_ + 2u] = cin == 0xFu ? 0u : static_cast<uint8_t>(buf[i + 2u] & 0x7Fu);
+        voice_[voice_w_ + 3u] = cin == 0xFu ? 0u : static_cast<uint8_t>(buf[i + 3u] & 0x7Fu);
         voice_w_ = next;
     }
     decoder_.FeedUsb(buf, len, [this](uint8_t b) {

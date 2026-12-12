@@ -1149,6 +1149,9 @@ static void keys_key_scale(uint8_t cc, uint8_t v)
     if (bs != k_scale.last) lp_set_play(kPotTopRight, bs, 9);
 }
 
+static uint32_t g_link_seen = 0u;      /* front_midi.VoiceSeen() last looked at */
+static uint32_t g_link_lit_until = 0u; /* B3 white until then: MIDI from the link */
+
 static void keys_poll(void)
 {
     uint8_t m[3];
@@ -1161,6 +1164,12 @@ static void keys_poll(void)
         uint8_t pk[64];
         size_t  n;
         while ((n = front_midi.ReadVoice(pk, sizeof pk)) > 0u) keys::DevicePackets(pk, n);
+        const uint32_t seen = front_midi.VoiceSeen();
+        if (seen != g_link_seen)
+        {
+            g_link_seen      = seen;
+            g_link_lit_until = System::GetNow() + 150u;
+        }
     }
 #endif
     while (g_nq_w - g_nq_r < 32u && keys::PopMsg(m))
@@ -2018,7 +2027,13 @@ static void OnRender(uint32_t t_ms)
         g_cal_mask = -1;
     }
     if (pager.Page() != kPageSetup)
-        L.SetButtonPair(kButtonB3, L.ScaleGlobal(kColSetup));
+    {
+        /* Phone modes: B3 white while notes or CCs come in over the link,
+         * any channel (Keys ch aside) -- the link itself is working. */
+        const bool lit = (g_phone || g_phone_audio) && g_link_lit_until
+                         && (int32_t)(g_link_lit_until - t_ms) > 0;
+        L.SetButtonPair(kButtonB3, L.ScaleGlobal(lit ? kWhite : kColSetup));
+    }
 }
 
 /* ---- audio ----------------------------------------------------------------- */
