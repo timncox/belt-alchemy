@@ -413,12 +413,57 @@ static void test_ctl(void)
     CHECK(umk_keys_rx_ctl(&k, stop, sizeof stop, m, 32) == 0);
 }
 
+/* Keys ch: only channel 16 (PROTECTOR's chord), its parts on 1-8 ignored. */
+static void test_channel(void)
+{
+    umk_keys_t k; umk_msg_t m[32]; int n;
+    umk_keys_reset(&k);
+    CHECK(umk_keys_channel() == 0);
+    umk_keys_set_channel(16);
+    CHECK(umk_keys_channel() == 16);
+    /* drums ch10 C1, bass ch2 F1, chord F A C on 16, key/scale on 16, a
+     * stray key CC on ch1 */
+    const uint8_t a[] = {0x09, 0x99, 36, 100, 0x09, 0x91, 41, 100,
+                         0x0B, 0xB0, 86, 2,   0x0B, 0xBF, 86, 5,  0x0B, 0xBF, 87, 4,
+                         0x09, 0x9F, 53, 100, 0x09, 0x9F, 57, 100, 0x09, 0x9F, 60, 100};
+    n = umk_keys_rx_ctl(&k, a, sizeof a, m, 32);
+    CHECK(n == 5);
+    CHECK(m[0].b[1] == 86 && m[0].b[2] == 5 && m[1].b[1] == 87 && m[1].b[2] == 4);
+    CHECK(m[2].b[0] == 0x90 && m[2].b[1] == 53 && m[4].b[1] == 60);
+    CHECK(umk_keys_held_count(&k) == 3);
+    /* a part plays C4 on ch1 and lets it go: the chord's C4 stays */
+    const uint8_t b[] = {0x09, 0x90, 60, 100, 0x08, 0x80, 60, 0, 0x0B, 0xB0, 123, 0,
+                         0x0B, 0xB1, 64, 127};
+    CHECK(umk_keys_rx_ctl(&k, b, sizeof b, m, 32) == 0);
+    CHECK(umk_keys_held_count(&k) == 3 && k.sustain == 0);
+    /* the chord changes on 16 */
+    const uint8_t c[] = {0x08, 0x8F, 53, 0, 0x09, 0x9F, 55, 100};
+    n = umk_keys_rx_ctl(&k, c, sizeof c, m, 32);
+    CHECK(n == 2 && m[0].b[0] == 0x80 && m[0].b[1] == 53 && m[1].b[1] == 55);
+    /* back to All: the next packet first lets go of the chord */
+    umk_keys_set_channel(0);
+    const uint8_t clk[] = {0x0F, 0xF8, 0, 0};
+    n = umk_keys_rx_ctl(&k, clk, sizeof clk, m, 32);
+    CHECK(n == 3 && m[0].b[0] == 0x80);
+    CHECK(umk_keys_held_count(&k) == 0);
+    /* All hears ch1 again; the plain call never filters */
+    const uint8_t d[] = {0x09, 0x90, 60, 100};
+    CHECK(umk_keys_rx_ctl(&k, d, sizeof d, m, 32) == 1);
+    umk_keys_set_channel(16);
+    {
+        umk_keys_t k2; umk_keys_reset(&k2);
+        CHECK(umk_keys_rx(&k2, d, sizeof d, m, 32) == 1);
+    }
+    umk_keys_set_channel(0);
+}
+
 int main(void)
 {
     test_descriptors();
     test_roles();
     test_packets();
     test_ctl();
+    test_channel();
     printf("test_usb_keys: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

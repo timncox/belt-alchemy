@@ -674,6 +674,10 @@ static bool in_scale(int n, int key_idx, int scale_idx);
 static const char* const kUsbLabels[5] = {"Mac", "Launchpad", "Audio", "Phone",
                                           "Phone+Audio"};
 static SelectorHandle usb_port;
+/* Settings, Firmware page, P5: the USB keyboard's channel (0 = all). */
+static SelectorHandle keys_ch_s;
+static const char* const kKeysChLabels[17] = {"All", "1", "2", "3", "4", "5", "6", "7", "8",
+                                              "9", "10", "11", "12", "13", "14", "15", "16"};
 static bool     g_lp_mode    = false;
 /* true = the front USB-C is a USB audio interface this boot (usb_audio.h):
  * computer -> J9/J10, J1/J2 -> computer, and the engine is bypassed. B2:
@@ -1148,6 +1152,7 @@ static void keys_key_scale(uint8_t cc, uint8_t v)
 static void keys_poll(void)
 {
     uint8_t m[3];
+    umk_keys_set_channel((int)keys_ch_s.Value());   /* applied in the USB host's receive */
     while (g_nq_w - g_nq_r < 32u && keys::PopMsg(m))
     {
         if (m[0] == 0xB0 && (m[1] == UMK_CC_KEY || m[1] == UMK_CC_SCALE))
@@ -2274,6 +2279,15 @@ int main(void)
               "phone's audio joins J1/J2 at Belt's input and hears Belt's "
               "output (untested on hardware). From the next "
               "power-up; hold B1 while powering up for Mac mode once.");
+    keys_ch_s = settings.Page(kSettingsFirmware).Pot(4)
+        .Selector(kKeysChLabels).Default(16)
+        .Ident("keys_ch").Name("Keys ch")
+        .Help("Which MIDI channel a USB keyboard on the Launchpad port is "
+              "heard on. **16** (default, the knob all the way right): "
+              "PROTECTOR's chord, key and scale for Belt, without its parts "
+              "on 1-8. **All**: any channel, for an ordinary keyboard. "
+              "Notes, sustain and PROTECTOR's key/scale CCs on other "
+              "channels are ignored.");
     settings.UseBrightness();
     settings.UsePresets(presets);
     flex_k = settings.Page(kSettingsMain).Pot(1).Knob().Default(0.0f)

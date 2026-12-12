@@ -63,6 +63,7 @@ typedef struct
 {
     uint32_t held[4];  /* bit n = MIDI note n */
     uint8_t  sustain;  /* CC64 >= 64 last seen */
+    uint8_t  ch_gen;   /* umk_keys_rx_ctl: the channel setting last applied */
 } umk_keys_t;
 
 typedef struct { uint8_t b[3]; } umk_msg_t;
@@ -87,6 +88,14 @@ int umk_keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, i
 #define UMK_CC_KEY   86
 #define UMK_CC_SCALE 87
 int umk_keys_rx_ctl(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap);
+
+/* Which MIDI channel umk_keys_rx_ctl listens to, for every device: 0 = all
+ * (the default), 1-16 = that channel only. Notes, sustain, CC 86/87 and
+ * CC 120/123 on other channels are ignored; Stop still lets go. PROTECTOR
+ * sends its parts on 1-8 and Belt's chord, key and scale on 16. After a
+ * change each device first lets go of what it held (on its next packet). */
+void umk_keys_set_channel(int ch);
+int  umk_keys_channel(void);
 /* The device went away: a note-off for every held note, then sustain off if
  * the pedal was down. Clears the state. Returns messages written. */
 int umk_keys_release_all(umk_keys_t *k, umk_msg_t *out, int cap);

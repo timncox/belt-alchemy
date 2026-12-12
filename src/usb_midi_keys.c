@@ -162,9 +162,29 @@ static int let_go(umk_keys_t *k, umk_msg_t *out, int *n, int cap)
     return 1;
 }
 
+static uint8_t s_only_ch = 0;   /* umk_keys_set_channel: 0 all, 1-16 */
+static uint8_t s_ch_gen  = 0;   /* bumped on each change */
+
+void umk_keys_set_channel(int ch)
+{
+    const uint8_t c = (ch >= 1 && ch <= 16) ? (uint8_t)ch : 0u;
+    if (c == s_only_ch) return;
+    s_only_ch = c;
+    s_ch_gen++;
+}
+
+int umk_keys_channel(void) { return s_only_ch; }
+
 static int keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out, int cap, int ctl)
 {
     int n = 0;
+    if (ctl && k->ch_gen != s_ch_gen)
+    {
+        /* the channel changed: what this device held may never be let go
+         * on the new channel */
+        if (!let_go(k, out, &n, cap)) return n;
+        k->ch_gen = s_ch_gen;
+    }
     for (size_t i = 0; i + 3 < len; i += 4)
     {
         const uint8_t cin = buf[i] & 0x0FU;
@@ -180,6 +200,7 @@ static int keys_rx(umk_keys_t *k, const uint8_t *buf, size_t len, umk_msg_t *out
             continue;
         }
         if (cin != 0x8 && cin != 0x9 && cin != 0xB) continue;
+        if (ctl && s_only_ch && (buf[i + 1] & 0x0FU) != (uint8_t)(s_only_ch - 1u)) continue;
         if (st == 0xB0 && ctl && (d1 == 120 || d1 == 123))
         {
             if (!let_go(k, out, &n, cap)) break;
