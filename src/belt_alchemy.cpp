@@ -1447,6 +1447,56 @@ static void lp_write_report(uint32_t now)
     f_close(&s_lpdiag_fil);
 }
 
+/* Phone modes: what came in on the link, to /linkdiag.txt 20 s after boot
+ * and again every 15 s while it changes (read it in Mac mode). */
+#ifndef EMU_FW_NAME
+#include "usbd_def.h"
+extern "C" USBD_HandleTypeDef hUsbDeviceHS, hUsbDeviceFS;
+static int usb_dev_state(bool hs) { return hs ? hUsbDeviceHS.dev_state : hUsbDeviceFS.dev_state; }
+#else
+static int usb_dev_state(bool) { return 3; }
+#endif
+alignas(32) static ALCHEMY_SDMMC_BSS FIL  s_ld_fil;
+alignas(32) static ALCHEMY_SDMMC_BSS char s_ld_buf[2048];
+static uint32_t g_ld_next = 20000u, g_ld_last_bytes = 0xFFFFFFFFu;
+
+static void link_write_report(uint32_t now)
+{
+#ifndef BELT_BENCH_USB
+    if (!(g_phone || g_phone_audio) || now - g_lp_boot_ms < g_ld_next) return;
+    if (picker::Busy() || !sd.EnsureMounted(now)) return;
+    g_ld_next = now - g_lp_boot_ms + 15000u;
+    if (front_midi.RxBytes() == g_ld_last_bytes) return;
+    g_ld_last_bytes = front_midi.RxBytes();
+    int n = snprintf(s_ld_buf, sizeof s_ld_buf,
+                     "Belt %s link report, %lu s after power-up\n"
+                     "mode %s, keys ch %d (0 = all), usb state hs %d fs %d (3 = set up by the host)\n"
+                     "rx transfers %lu, bytes %lu, hostlink msgs %lu, dropped %lu\n"
+                     "channel msgs seen %lu, keys queued %lu, keys dropped %lu, held %d\n",
+                     BELT_VERSION, (unsigned long)((now - g_lp_boot_ms) / 1000u),
+                     g_phone ? "phone" : "phone+audio", umk_keys_channel(),
+                     usb_dev_state(true), usb_dev_state(false),
+                     (unsigned long)front_midi.RxTransfers(), (unsigned long)front_midi.RxBytes(),
+                     (unsigned long)front_midi.RxMessages(), (unsigned long)front_midi.RxDropped(),
+                     (unsigned long)front_midi.VoiceSeen(), (unsigned long)keys::MsgCount(),
+                     (unsigned long)keys::DropCount(), (int)keys::Held());
+    uint32_t pk[16];
+    int      k = front_midi.FirstPackets(pk, 16);
+    n += snprintf(s_ld_buf + n, sizeof s_ld_buf - (size_t)n, "first packets:");
+    for (int i = 0; i < k; i++) n += snprintf(s_ld_buf + n, sizeof s_ld_buf - (size_t)n, " %08lx", (unsigned long)pk[i]);
+    k = front_midi.LastPackets(pk, 16);
+    n += snprintf(s_ld_buf + n, sizeof s_ld_buf - (size_t)n, "\nlatest packets:");
+    for (int i = 0; i < k; i++) n += snprintf(s_ld_buf + n, sizeof s_ld_buf - (size_t)n, " %08lx", (unsigned long)pk[i]);
+    n += snprintf(s_ld_buf + n, sizeof s_ld_buf - (size_t)n, "\n");
+    if (f_open(&s_ld_fil, "/linkdiag.txt", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
+    UINT w = 0;
+    f_write(&s_ld_fil, s_ld_buf, (UINT)n, &w);
+    f_close(&s_ld_fil);
+#else
+    (void)now;
+#endif
+}
+
 #ifdef BELT_CPU_DIAG
 /* make CPU_DIAG=1: per-block DWT cycles of the whole callback and of
  * belt_process, folded into 2 s windows; the last 40 windows are rewritten
@@ -1864,6 +1914,7 @@ static void OnFrame(void)
      */
     if (g_lp_mode) { lp_paint(); xl_frame(now); lp_write_report(now); }
     else if (ctrl::Enabled()) { lp_paint(); xl_frame(now); }   /* each paints only when present */
+    link_write_report(now);
 #ifdef BELT_CPU_DIAG
     cpu_diag_write(now);
 #endif

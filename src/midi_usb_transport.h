@@ -88,6 +88,12 @@ class MidiUsbHostTransport : public IHostTransport
     size_t ReadVoice(uint8_t* dst, size_t max);
     /** Channel messages seen so far (any channel), for B3's link light. */
     uint32_t VoiceSeen() const { return voice_seen_; }
+    /** For /linkdiag.txt: transfers and bytes received, and the first and
+     *  latest 16 packets as they came (cable|CIN, 3 bytes). */
+    uint32_t RxTransfers() const { return rx_xfers_; }
+    uint32_t RxBytes() const { return rx_bytes_; }
+    int      FirstPackets(uint32_t* out, int cap) const;
+    int      LastPackets(uint32_t* out, int cap) const;
 
     uint32_t RxDropped() const { return rx_dropped_; }
     uint32_t RxMessages() const { return decoder_.Messages(); }
@@ -118,6 +124,9 @@ class MidiUsbHostTransport : public IHostTransport
     volatile uint16_t voice_w_ = 0u;
     volatile uint16_t voice_r_ = 0u;
     volatile uint32_t voice_seen_ = 0u;
+    volatile uint32_t rx_xfers_ = 0u, rx_bytes_ = 0u, rx_pkts_ = 0u;
+    uint32_t          first_[16] = {};
+    uint32_t          last_[16]  = {};
 
     uint8_t  tx_[kTxRing];
     uint16_t tx_w_ = 0u;

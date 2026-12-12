@@ -91,6 +91,16 @@ void MidiUsbHostTransport::OnRx(const uint8_t* buf, uint32_t len)
     /* IRQ context, single producer.  On overflow, count and drop. */
     /* Channel messages beside HostLink (a keyboard hosting the Lab):
      * note off/on, control change, Stop. Whole packets, for keys:: */
+    rx_xfers_++;
+    rx_bytes_ += len;
+    for (uint32_t i = 0u; i + 4u <= len; i += 4u)
+    {
+        const uint32_t pk = (uint32_t)buf[i] << 24 | (uint32_t)buf[i + 1u] << 16
+                          | (uint32_t)buf[i + 2u] << 8 | buf[i + 3u];
+        if (rx_pkts_ < 16u) first_[rx_pkts_] = pk;
+        last_[rx_pkts_ & 15u] = pk;
+        rx_pkts_++;
+    }
     /* Picked by the status byte, not the code index (a host may set the
      * CIN or cable bits its own way): note off/on, control change, Stop.
      * Stored with a standard CIN, cable 0. */
@@ -143,6 +153,23 @@ size_t MidiUsbHostTransport::ReadVoice(uint8_t* dst, size_t max)
         for (uint32_t k = 0u; k < 4u; k++) dst[n++] = voice_[voice_r_ + k];
         voice_r_ = static_cast<uint16_t>((voice_r_ + 4u) & (kVoiceRing - 1u));
     }
+    return n;
+}
+
+int MidiUsbHostTransport::FirstPackets(uint32_t* out, int cap) const
+{
+    int n = (int)(rx_pkts_ < 16u ? rx_pkts_ : 16u);
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) out[i] = first_[i];
+    return n;
+}
+
+int MidiUsbHostTransport::LastPackets(uint32_t* out, int cap) const
+{
+    const uint32_t total = rx_pkts_;
+    int n = (int)(total < 16u ? total : 16u);
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) out[i] = last_[(total - (uint32_t)n + (uint32_t)i) & 15u];
     return n;
 }
 
